@@ -2,7 +2,7 @@
 
 在浏览器中回放充电调度仿真，观察节点状态、能量变化和失效时刻。
 
-<!-- GitHub Pages 验收后添加在线演示链接 -->
+[在线演示](https://yim1l.github.io/AeroTrace-UAV/)
 
 ## 本地运行
 
