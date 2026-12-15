@@ -53,10 +53,15 @@ export function diagnose(d: Run, id: number, limit: number) {
       x.index < (death?.index ?? Infinity),
   );
   const arrival = rows.find(
-    (x) => x.type === 5 && order && x.index > order.index,
+    (x) =>
+      x.type === 5 &&
+      order &&
+      x.index > order.index &&
+      d.ev.f[x.index * 4 + 1] === d.ev.f[order.index * 4 + 1],
   );
   const notes: string[] = [];
-  if (death && request) {
+  if (death && !d.dispatch.length) notes.push("缺少派单记录，无法判断派单等待");
+  else if (death && request) {
     const wait = (order?.time ?? death.time) - from;
     if (wait > limit) notes.push("等待派单超时 " + wait + " s");
     if (!order) notes.push("失效前未见派单");
@@ -106,4 +111,17 @@ export function restore(d: Run, s: State, end: number) {
   s.load(k);
   for (let i = k.idx; i < end; i++) s.apply(d.ev, i);
   s.ver++;
+}
+
+export function checkScene(d: Run, base?: Run) {
+  const { w, h, n, T } = d.meta;
+  if (!n || T <= 0 || !d.ev.t.length || !Number.isFinite(h) || h <= 0)
+    throw Error("需要节点、事件和正数仿真时长及场地尺寸");
+  if (!base) return;
+  if (w !== base.meta.w || h !== base.meta.h) throw Error("场地尺寸不一致");
+  if (n !== base.meta.n) throw Error("节点数量不一致");
+  if (T !== base.meta.T) throw Error("仿真时长不一致，请导出相同时间范围");
+  const i = d.nodes.findIndex((v, j) => v !== base.nodes[j]);
+  if (i >= 0)
+    throw Error("节点 #" + Math.floor(i / 2) + " 坐标不一致，请检查节点顺序");
 }

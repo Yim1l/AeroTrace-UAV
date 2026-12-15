@@ -14,8 +14,10 @@ test("对照、分歧、失效与重新运行", async ({ page }) => {
   await page.getByText("暂停", { exact: true }).click();
   await page.locator("article select").first().selectOption("1");
   await page.getByLabel("节点数").fill("500");
-  await page.getByText("运行对照实验").click();
-  await expect(page.locator("nav").first()).toContainText("/ 500");
+  await page.getByRole("button", { name: "运行对照实验" }).click();
+  await expect(
+    page.locator("nav").filter({ hasText: "失效" }).first(),
+  ).toContainText("/ 500");
   await page.getByText("导入日志", { exact: false }).first().click();
   await expect(page.locator("canvas").first()).toBeVisible();
   expect(errors).toEqual([]);
@@ -40,4 +42,32 @@ test("性能复测", async ({ page }) => {
     console.log(await page.locator("table").innerText());
     await click("清空");
   }
+});
+
+test("外部日志切换、校验失败保留结果、返回模拟", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  const input = page.locator("input[type=file]");
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(["public/near.json", "public/urgent.json"]);
+  await expect(page.locator("article select").last()).toHaveValue("1");
+  await expect(page.locator(".importer")).toContainText("当前为外部");
+  await page.locator(".scroll").last().locator("button").first().click();
+  await page.getByText("回放失效过程").click();
+  await input.setInputFiles([
+    "public/near.json",
+    "public/urgent.json",
+    "public/near.json",
+  ]);
+  await expect(
+    page.locator("article select").first().locator("option"),
+  ).toHaveCount(3);
+  await page.locator("article select").first().selectOption("2");
+  await input.setInputFiles(["public/near.json", "package.json"]);
+  await expect(page.getByRole("alert")).toContainText("package.json");
+  await expect(page.locator("article select").first()).toHaveValue("2");
+  await page.getByRole("button", { name: "运行对照实验" }).click();
+  await expect(page.locator("article select").last()).toHaveValue("2");
+  expect(errors).toEqual([]);
 });

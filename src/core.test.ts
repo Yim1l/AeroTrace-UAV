@@ -46,3 +46,25 @@ test("晚到证据与等待阈值", () => {
   expect(diagnose(r, 1, 60).notes).toContain("超时");
   expect(diagnose(r, 1, 100).notes).not.toContain("超时");
 });
+
+import { checkScene } from "./lab";
+test("多日志校验和旧版兼容", () => {
+  checkScene(d, d);
+  expect(() => checkScene({ ...d, meta: { ...d.meta, T: 1 } }, d)).toThrow(
+    /时长/,
+  );
+  const nodes = d.nodes.slice();
+  nodes[0] += 1;
+  expect(() => checkScene({ ...d, nodes }, d)).toThrow(/坐标/);
+  const legacy = parse(
+    JSON.stringify({
+      meta: log.meta,
+      ev: [
+        [1, 0, 1, 1, 0, 0],
+        [100, 0, 1, 2, 0, 0],
+      ],
+    }),
+  );
+  expect(diagnose(legacy, 1, 60).notes).toContain("缺少派单");
+  expect(diagnose(legacy, 1, 60).notes).not.toContain("超时");
+});

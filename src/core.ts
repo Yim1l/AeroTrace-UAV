@@ -296,6 +296,8 @@ export function parse(text: string, K = 0, budget = 8 * 1024 * 1024) {
       !Array.isArray(x) ||
       x.length !== 6 ||
       !x.every(Number.isFinite) ||
+      (x[1] >= 4 && (!Number.isInteger(x[3]) || x[3] < 0 || x[3] >= nc)) ||
+      (x[1] === 3 && (x[3] < 0 || x[4] < 0)) ||
       x[0] < 0 ||
       x[0] > T ||
       (i > 0 && x[0] < t[i - 1]) ||
@@ -333,7 +335,12 @@ export function parse(text: string, K = 0, budget = 8 * 1024 * 1024) {
     slots = Math.max(1, Math.floor(budget / Math.max(1, bytes)));
   // Heuristic: allow 1.6 bytes of copied state per replayed event.
   const interval =
-    K || Math.max(10000, Math.min(40000, Math.ceil(bytes / 1.6)), Math.ceil(m / slots));
+    K ||
+    Math.max(
+      10000,
+      Math.min(40000, Math.ceil(bytes / 1.6)),
+      Math.ceil(m / slots),
+    );
   const offsets = new Uint32Array(n + 1),
     events = new Uint32Array(m),
     dispatch: number[] = [];
@@ -363,7 +370,7 @@ export function parse(text: string, K = 0, budget = 8 * 1024 * 1024) {
     dispatch,
     offsets,
     events,
-    meta: { w: log.meta.w, T, n, nc },
+    meta: { w: log.meta.w, h: log.meta.h ?? log.meta.w, T, n, nc },
     ev,
     kfs,
     nodes,
@@ -394,4 +401,3 @@ export function transfers(r: ReturnType<typeof parse>) {
     );
   return b;
 }
-

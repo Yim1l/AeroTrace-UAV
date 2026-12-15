@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import {
-  ref,
-  shallowRef,
-  computed,
-  nextTick,
-  onUnmounted,
-  onMounted,
-  watch,
-} from "vue";
+import { ref, shallowRef, computed, onUnmounted, onMounted, watch } from "vue";
 import * as echarts from "echarts";
 import Benchmark from "./Benchmark.vue";
 import { State, seek } from "./core";
 import { Renderer } from "./render";
-import { diagnose, divergence, restore, type Run } from "./lab";
+import { checkScene, diagnose, divergence, restore, type Run } from "./lab";
 const legacy = location.search.includes("bench");
-const names = ["距离优先", "先到先服务", "剩余寿命优先"];
+const defaults = ["距离优先", "先到先服务", "剩余寿命优先"];
+const names = ref(defaults),
+  external = ref(false),
+  progress = ref("");
 const cfg = ref({ n: 800, T: 2400, seed: 7, speed: 1, threshold: 30 });
 const runs = shallowRef<Run[]>([]),
   left = ref(0),
@@ -22,8 +17,13 @@ const runs = shallowRef<Run[]>([]),
   busy = ref(false),
   error = ref("");
 const pair = computed(() => [runs.value[left.value], runs.value[right.value]]);
+const hasOrders = computed(() =>
+  pair.value.every((d) => d.dispatch.length > 0),
+);
 const diff = computed(() =>
-  runs.value.length ? divergence(...(pair.value as [Run, Run])) : undefined,
+  runs.value.length && hasOrders.value
+    ? divergence(...(pair.value as [Run, Run]))
+    : undefined,
 );
 const focus = ref(0),
   time = ref(0),
@@ -68,7 +68,20 @@ const page = ref(0),
     deaths.value.filter((x) => !filter.value || x.a !== x.b),
   );
 watch([filter, left, right], () => (page.value = 0));
-function run() {
+function upload(e: Event) {
+  const input = e.target as HTMLInputElement,
+    files = Array.from(input.files ?? []);
+  input.value = "";
+  if (files.length < 2) {
+    error.value = "请选择至少两份 JSON 日志";
+    return;
+  }
+  run(files);
+}
+function run(files?: File[]) {
+  const labels =
+    files?.map((f, i) => String(i + 1) + " · " + f.name) ?? defaults;
+  progress.value = files ? "读取 1 / " + files.length : "";
   playing.value = false;
   busy.value = true;
   error.value = "";
@@ -88,20 +101,43 @@ function run() {
       worker?.terminate();
       return;
     }
+    if (files) {
+      try {
+        checkScene(data.result, next[0]);
+      } catch (e) {
+        error.value = files[next.length].name + " · " + String(e);
+        busy.value = false;
+        worker?.terminate();
+        return;
+      }
+      progress.value =
+        "读取 " +
+        Math.min(files.length, next.length + 2) +
+        " / " +
+        files.length;
+    }
     next.push(data.result);
-    if (next.length === 3) {
+    if (next.length === labels.length) {
       worker?.terminate();
       busy.value = false;
       focus.value = 0;
       page.value = 0;
+      playing.value = false;
+      stop.value = "";
+      tooltip.value = "";
+      side.value = 0;
+      names.value = labels;
+      external.value = !!files;
+      left.value = 0;
+      right.value = files ? 1 : 2;
       runs.value = next;
-      await nextTick();
-      init();
     }
   };
-  worker.postMessage({ ...cfg.value });
+  worker.postMessage(files ? { files } : { ...cfg.value });
 }
 function init() {
+  stop.value = "";
+  tooltip.value = "";
   playing.value = false;
   zoom.value = 1;
   dx = dy = 0;
@@ -128,11 +164,11 @@ function init() {
     {
       animation: false,
       grid: { left: 55, right: 25, top: 16, bottom: 25 },
-      tooltip: { trigger: "axis" },
+      tooltip: { trigger: "axis", renderMode: "richText" },
       xAxis: { type: "value", max: pair.value[0].meta.T },
       yAxis: { type: "value", scale: true },
       series: pair.value.map((d, j) => ({
-        name: names[j ? right.value : left.value],
+        name: names.value[j ? right.value : left.value],
         color: j ? "#d47a23" : "#007e80",
         type: "line",
         step: "end",
@@ -147,7 +183,7 @@ function init() {
   else jump(0);
 }
 watch(
-  [left, right],
+  [left, right, runs],
   () => {
     if (runs.value.length) init();
   },
@@ -295,7 +331,7 @@ onUnmounted(() => {
       <strong>AeroTrace</strong> 充电调度实验室
       <a href="?bench">导入日志 / 性能测试 ↗</a>
     </header>
-    <form @submit.prevent="run">
+    <form @submit.prevent="run()">
       <label
         >节点数<input
           required
@@ -337,7 +373,30 @@ onUnmounted(() => {
       </button>
       <span v-if="cfg.n * cfg.T > 32000000">请减少节点或缩短时长</span>
     </form>
-    <p v-if="error">{{ error }}</p>
+    <nav class="importer">
+      <label
+        >导入多份日志对比
+        <input
+          type="file"
+          multiple
+          accept=".json,application/json"
+          :disabled="busy"
+          @change="upload"
+      /></label>
+      <span v-if="busy">{{ progress }}</span>
+      <span v-else>{{
+        external
+          ? "当前为外部日志 · 运行对照实验可返回模拟数据"
+          : "数据仅在浏览器本地处理"
+      }}</span>
+      <small
+        >同时选择至少两份
+        JSON，场地、节点顺序与坐标、时长须一致。下载示例后一起选择：
+        <a download href="./near.json">距离优先</a> ·
+        <a download href="./urgent.json">寿命优先</a></small
+      >
+    </nav>
+    <p role="alert" v-if="error">{{ error }}</p>
     <template v-if="runs.length">
       <nav>
         <span v-for="(d, i) in runs"
@@ -346,7 +405,9 @@ onUnmounted(() => {
         <button v-if="diff" @click="backToDiff">
           首次分歧 {{ diff.time }} s · 目标
           {{ diff.targets.join(" / ") }}</button
-        ><span v-else>派单一致</span>
+        ><span v-else>{{
+          hasOrders ? "派单一致" : "缺少派单记录，无法比较派单"
+        }}</span>
       </nav>
       <div class="layout">
         <section>
@@ -387,8 +448,7 @@ onUnmounted(() => {
           <nav>
             <small>{{
               tooltip || "绿 正常 · 黄 请求中 · 灰 失效 · 方块 无人机"
-            }}</small
-            ><label
+            }}</small><label
               >缩放 {{ zoom }}×
               <input
                 type="range"
@@ -427,7 +487,7 @@ onUnmounted(() => {
               <option value="">无断点</option>
               <option value="death">下一次失效</option>
               <option value="order">选中节点派单</option>
-              <option value="diff">首次分歧</option>
+              <option :disabled="!diff" value="diff">首次分歧</option>
             </select>
             <button @click="step(-1)">上一事件</button
             ><button @click="step(1)">下一事件</button>
@@ -506,6 +566,22 @@ onUnmounted(() => {
   </main>
 </template>
 <style scoped>
+.importer a {
+  color: #006864;
+}
+.importer small {
+  width: 100%;
+}
+select {
+  max-width: 100%;
+}
+nav,
+article,
+aside {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 main {
   max-width: 1320px;
   margin: auto;
