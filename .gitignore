@@ -10,3 +10,6 @@ dist/
 *.csv
 /benchmarks/
 /logs/
+
+test-results/
+playwright-report/

@@ -1,1 +1,27 @@
-{"name":"replay","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build","preview":"vite preview"},"dependencies":{"echarts":"5.5.1","vue":"3.4.38"},"devDependencies":{"@vitejs/plugin-vue":"5.1.4","typescript":"5.5.4","vite":"5.4.8"}}
+{
+  "name": "replay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run src --maxWorkers=1 --minWorkers=1",
+    "e2e": "playwright test",
+    "check": "vue-tsc --noEmit",
+    "bench": "vite-node bench.mjs"
+  },
+  "dependencies": {
+    "echarts": "5.5.1",
+    "vue": "3.4.38"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@vitejs/plugin-vue": "5.1.4",
+    "prettier": "^3.10.3",
+    "typescript": "5.5.4",
+    "vite": "5.4.8",
+    "vitest": "^2.1.9",
+    "vue-tsc": "^2.2.12"
+  }
+}
